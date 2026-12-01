@@ -26,14 +26,24 @@ ORDER_ID = re.compile(r"^ORD-\d{5}$")
 METRO_PREFIXES = {"11", "40", "50", "56", "60", "70"}    # Delhi, Mumbai, Hyderabad, Bengaluru, Chennai, Kolkata
 
 
+
 def _find(order_id: str) -> dict:
-    """Look an order up. GIVEN. Raises ValueError for an order that doesn't exist."""
-    # TODO MP1-T2: validate the FORMAT first. If order_id doesn't match ORDER_ID (like ORD-12345), raise
-    #   ValueError(f"order_id must look like ORD-12345, got {order_id!r}")
-    # so the model asks the customer to check the number, instead of the tool saying "not found".
+    """Look an order up. GIVEN. Raises ValueError for invalid or missing orders."""
+
+    # T2: Validate order ID format first
+    if not re.fullmatch(r"ORD-\d{5}", order_id):
+        raise ValueError(
+            f"order_id must look like ORD-12345, got {order_id!r}"
+        )
+
+    # Check whether the order exists
     if order_id not in ORDERS:
-        raise ValueError(f"no order {order_id} - ask the customer to check the order number")
+        raise ValueError(
+            f"no order {order_id} - ask the customer to check the order number"
+        )
+
     return ORDERS[order_id]
+
 
 
 @tool(parse_docstring=True)
@@ -49,46 +59,115 @@ def get_order_status(order_id: str) -> dict:
     return {k: o[k] for k in keys if k in o} | {"store_today": TODAY.isoformat()}
 
 
+
 @tool(parse_docstring=True)
 def get_delivery_estimate(pincode: str, speed: str = "standard") -> dict:
-    """How many working days delivery takes to an Indian pincode, and what it costs. Use when the customer asks how
-    long delivery will take to their area, or the price of express delivery.
+    """How many working days delivery takes to an Indian pincode, and what it costs.
+    Use when the customer asks how long delivery will take to their area,
+    or the price of express delivery.
 
     Args:
-        pincode: the 6-digit Indian postal code, e.g. 500081
-        speed: "standard" or "express"
+        pincode: The 6-digit Indian postal code, e.g. 500081.
+        speed: Delivery speed; allowed values are "standard" or "express".
     """
-    # TODO MP1-T2: validate before answering. Raise ValueError if:
-    #   pincode is not exactly 6 digits                      e.g. "50008", "5000811", "abc123"
-    #   speed is not "standard" or "express"
+
+    # T2: Validate pincode
+    if not re.fullmatch(r"\d{6}", pincode):
+        raise ValueError(
+            f"pincode must contain exactly 6 digits, got {pincode!r}"
+        )
+
+    # T2: Validate delivery speed
+    if speed not in {"standard", "express"}:
+        raise ValueError(
+            f"Invalid speed. Allowed values are: standard, express"
+        )
+
+    # Existing delivery calculation logic
     metro = pincode[:2] in METRO_PREFIXES
+
     if speed == "express":
-        return {"pincode": pincode, "speed": "express", "days": "next day" if metro else "2-3 working days",
-                "charge_rupees": 99}
-    return {"pincode": pincode, "speed": "standard", "days": "2-3 working days" if metro else "4-6 working days",
-            "charge_rupees": 0, "note": "free standard delivery on orders above Rs 499; Rs 49 below that"}
+        return {
+            "pincode": pincode,
+            "speed": "express",
+            "days": "next day" if metro else "2-3 working days",
+            "charge_rupees": 99
+        }
+
+    return {
+        "pincode": pincode,
+        "speed": "standard",
+        "days": "2-3 working days" if metro else "4-6 working days",
+        "charge_rupees": 0,
+        "note": "free standard delivery on orders above Rs 499; Rs 49 below that"
+    }
+
 
 
 @tool(parse_docstring=True)
 def check_return_eligibility(order_id: str, reason: str) -> dict:
-    """TODO MP1-T1: write this docstring yourself - it is the prompt the model reads to decide WHEN to call this tool.
-    Say what the tool checks, and when to use it (and when not to).
+    """Check whether a customer's order is eligible for a return.
+
+    Use this tool when a customer asks to return an order.
+    It checks delivery status, product category, and the applicable
+    return window. Do not use it for order tracking or delivery estimates.
 
     Args:
-        order_id: TODO - describe it (format, e.g. ORD-10231)
-        reason: TODO - describe it, and list the allowed values (see REASONS above)
+        order_id: The order ID in ORD-12345 format.
+        reason: The reason for return. Must be one of the values
+            listed in REASONS, such as damaged, defective,
+            wrong_item, or wrong_size.
     """
-    # TODO MP1-T1: Northwind Store's return rules, in this order:
-    #   o = _find(order_id)
-    #   1. not delivered yet (status != "delivered")      -> {"eligible": False, "why": "not delivered yet ..."}
-    #   2. o["category"] in NON_RETURNABLE                 -> {"eligible": False, "why": "<category> is non-returnable"}
-    #   3. window = DAMAGED_WINDOW_DAYS if reason in {"damaged", "defective", "wrong_item"} else RETURN_WINDOW_DAYS
-    #      days = (TODAY - date.fromisoformat(o["delivered_on"])).days
-    #      days > window                                    -> {"eligible": False, "why": f"delivered {days} days ago; window is {window} days"}
-    #   4. otherwise -> {"eligible": True, "days_since_delivery": days, "window_days": window,
-    #                    "refund_rupees": o["price"], "how": "start the return on the website: My Orders > Return"}
-    # TODO MP1-T2: raise ValueError if reason is not one of REASONS (say which values are allowed).
-    raise NotImplementedError("TODO MP1-T1")
+    # T2: Validate the return reason
+    if reason not in REASONS:
+        raise ValueError(
+            f"Invalid reason. Allowed values are: {', '.join(sorted(REASONS))}"
+        )
+
+    # Find the order
+    o = _find(order_id)
+
+    # 1. Check whether the order has been delivered
+    if o["status"] != "delivered":
+        return {
+            "eligible": False,
+            "why": f"not delivered yet (status: {o['status']})"
+        }
+
+    # 2. Check whether the product category is returnable
+    if o["category"] in NON_RETURNABLE:
+        return {
+            "eligible": False,
+            "why": f"{o['category']} is non-returnable"
+        }
+
+    # 3. Calculate the applicable return window
+    special_reasons = {"damaged", "defective", "wrong_item"}
+
+    window = (
+        DAMAGED_WINDOW_DAYS
+        if reason in special_reasons
+        else RETURN_WINDOW_DAYS
+    )
+
+    days = (TODAY - date.fromisoformat(o["delivered_on"])).days
+
+    # Check whether the return window has expired
+    if days > window:
+        return {
+            "eligible": False,
+            "why": f"delivered {days} days ago; window is {window} days"
+        }
+
+    # 4. Return eligibility details
+    return {
+        "eligible": True,
+        "days_since_delivery": days,
+        "window_days": window,
+        "refund_rupees": o["price"],
+        "how": "start the return on the website: My Orders > Return"
+    }
+
 
 
 TOOLS = {"get_order_status": get_order_status, "get_delivery_estimate": get_delivery_estimate,
