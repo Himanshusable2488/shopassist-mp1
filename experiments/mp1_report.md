@@ -14,8 +14,27 @@ event. Name the functions it passes through, where memory, the system prompt and
 through the gateway (which container calls which, on which URL).
 
 ## 3. Memory: my choice, with numbers
-TODO: window or summary, and your KEEP_TURNS. Use numbers from your Session 19 report (tokens per call, recall at
-turn 17), and say what your choice forgets, or risks getting wrong. What would a customer notice?
+
+**Selected strategy:** Sliding window  
+**KEEP_TURNS:** 4
+
+I selected a sliding-window memory strategy because ShopAssist handles relatively short customer-support conversations, such as order-status checks, delivery questions and return-related follow-ups. Keeping the most recent four turns provides enough recent context for these interactions while limiting the amount of conversation history sent to the model.
+
+In my Session 19 experiment, I compared three strategies over a 17-turn conversation:
+
+| Strategy | Turn-17 cost (tokens) | Recall |
+|---|---:|---|
+| Naive | 1,911 | Success |
+| Window | 902 | Failed |
+| Summarize | 1,261 | Failed |
+
+The window strategy reduced the final-turn token cost by approximately 52.8% compared with naive history. Summarization reduced it by approximately 34.1%, but neither strategy recalled the reference number planted at turn 2 in this experiment.
+
+I chose window memory because it provides the lowest token cost and predictable memory limits. Its main limitation is that information outside the recent window is forgotten. A customer may need to repeat an older order number or other detail if it is no longer in the retained history.
+
+For ShopAssist, I use `KEEP_TURNS=4` to retain the latest four conversation turns. This is a practical trade-off between context retention and token efficiency. The memory probe is used to verify that the order number remains available in the short conversation being tested.
+
+**Limitation:** Sliding-window memory does not provide reliable long-term recall. A future improvement could use retrieval-based memory to retrieve relevant older customer details when needed.
 
 ## 4. Tools and validation
 TODO: your three tools and what you validate (order id format, pincode, speed, reason). Give one bad argument your
