@@ -108,15 +108,23 @@ def get_delivery_estimate(pincode: str, speed: str = "standard") -> dict:
 def check_return_eligibility(order_id: str, reason: str) -> dict:
     """Check whether a customer's order is eligible for a return.
 
-    Use this tool when a customer asks to return an order.
-    It checks delivery status, product category, and the applicable
-    return window. Do not use it for order tracking or delivery estimates.
+    ALWAYS use this tool when a customer asks whether a specific order
+    can be returned. Extract the order_id from the conversation history.
+
+    Map the customer's reason to one of these exact values:
+    - wrong_size: item does not fit or is the wrong size
+    - changed_mind: customer no longer wants the item or changed their mind
+    - damaged: item arrived damaged or broken
+    - defective: item does not work or has a defect
+    - wrong_item: customer received a different item
+    - not_as_described: item differs from its description
+
+    Do not ask the customer to repeat information already provided.
+    Never invent an order ID or return reason.
 
     Args:
         order_id: The order ID in ORD-12345 format.
-        reason: The reason for return. Must be one of the values
-            listed in REASONS, such as damaged, defective,
-            wrong_item, or wrong_size.
+        reason: One of the six exact values listed above.
     """
     # T2: Validate the return reason
     if reason not in REASONS:
